@@ -54,7 +54,9 @@ export function selectRoutingPreference({ preferences = [], taskType, cli, exter
       || !(target.effort === null || typeof target.effort === 'string')) continue;
     const model = externalModels.find(m => m.cli === target.cli && m.id === target.model);
     if (!model?.efforts?.includes(target.effort)) continue;
-    if ((policy?.rules ?? []).some(r => r.taskType === taskType && r.cli === target.cli && r.model === target.model
+    const rules = policy?.rules ?? [];
+    validateRuleEntries(rules);
+    if (rules.some(r => r.taskType === taskType && r.cli === target.cli && r.model === target.model
       && r.outcome === 'avoid' && (r.effort === null || r.effort === target.effort) && supportedRule(r, policy, now))) continue;
     return { kind: 'external', target, selection: { kind: 'user-preference', preferenceId: preference.id,
       provenance: preference.provenance, reason: preference.reason } };
@@ -65,8 +67,19 @@ export function selectRoutingPreference({ preferences = [], taskType, cli, exter
 export function loadEvidencePolicy(path) {
   if (!path) return { schemaVersion: 1, rules: [] };
   const policy = JSON.parse(readFileSync(path, 'utf8'));
-  if (policy.schemaVersion !== 1 || !Array.isArray(policy.rules)) throw new Error('Unsupported evidence policy schema');
+  if (policy?.schemaVersion !== 1 || !Array.isArray(policy.rules)) throw new Error('Unsupported evidence policy schema');
+  validateRuleEntries(policy.rules);
   return policy;
+}
+
+// Reject malformed entries rather than silently dropping evidence constraints.
+function validateRuleEntries(rules) {
+  if (!Array.isArray(rules)) throw new Error('Invalid evidence policy rules: expected an array');
+  for (const [index, rule] of rules.entries()) {
+    if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+      throw new Error(`Invalid evidence policy rule at index ${index}: expected an object`);
+    }
+  }
 }
 
 export function wilsonLower(successes, n, z = 1.96) {
@@ -92,7 +105,9 @@ export function supportedRule(rule, policy, now = Date.now()) {
 }
 
 export function selectEvidence({ policy, taskType, cli, models = [], efforts = [], manualEffort = null, externalModels = [], now }) {
-  const rules = (policy?.rules ?? []).filter(r => r.taskType === taskType && supportedRule(r, policy, now));
+  const entries = policy?.rules ?? [];
+  validateRuleEntries(entries);
+  const rules = entries.filter(r => r.taskType === taskType && supportedRule(r, policy, now));
   // null means no effort control, not evidence for every reasoning level.
   const supportedEffort = (rule, model, available) => rule.effort === null
     ? !(model?.efforts ?? available).some(e => e !== null)
