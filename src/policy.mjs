@@ -49,6 +49,10 @@ export function decide({ prompt, jev, current, available, contextTokens = 0 }) {
   // The task runtime validates exact model/effort support and evidence before setting this.
   if (jev.evidence?.enforced === true) return settle(jev.choice, "evidence");
 
+  if (!Number.isFinite(jev.confidence) || jev.confidence < 0 || jev.confidence > 1) {
+    return settle(current, "invalid-confidence");
+  }
+
   let target = jev.choice;
 
   if (jev.confidence < THRESHOLDS.minConfidence) {
