@@ -2,8 +2,19 @@ import { TIER_NAMES, THRESHOLDS, OVERRIDE_PATTERNS, rankOf } from "./config.mjs"
 
 /** The tier the user named explicitly in the prompt, or null. */
 export function detectOverride(prompt) {
-  const hit = OVERRIDE_PATTERNS.find((p) => p.re.test(prompt ?? ""));
-  return hit ? hit.tier : null;
+  const text = String(prompt ?? "");
+  const affirmative = new Set();
+  const excluded = new Set();
+  for (const { re, tier } of OVERRIDE_PATTERNS) {
+    for (const match of text.matchAll(new RegExp(re.source, re.flags + "g"))) {
+      const before = text.slice(0, match.index);
+      const clause = before.split(/[.!?;,:\n]|\b(?:but|instead)\b/i).at(-1) ?? "";
+      if (/\b(?:not|never|avoid|without)\b|\b\w+n['’]t\b/i.test(clause)) excluded.add(tier);
+      else affirmative.add(tier);
+    }
+  }
+  for (const tier of excluded) affirmative.delete(tier);
+  return affirmative.size === 1 ? [...affirmative][0] : null;
 }
 
 /**
